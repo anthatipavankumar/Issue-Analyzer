@@ -20,6 +20,25 @@ from .errors import AppError
 
 log = logging.getLogger("issue_analyzer.gemini")
 
+# Only canonical categories may enter logs; provider messages/details can contain input or secrets.
+_PROVIDER_STATUSES = frozenset({
+    "CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED", "NOT_FOUND",
+    "ALREADY_EXISTS", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION",
+    "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS",
+    "UNAUTHENTICATED",
+})
+
+
+def diagnostic_fields(e: Exception) -> dict:
+    """Safe metadata only: never stringify exceptions, responses, messages or details."""
+    status = getattr(e, "status", None) if isinstance(e, gerrors.APIError) else None
+    code = getattr(e, "code", None) if isinstance(e, gerrors.APIError) else None
+    return {
+        "exception_class": type(e).__name__,
+        "http_status": code if type(code) is int and 100 <= code <= 599 else None,
+        "provider_status": status if isinstance(status, str) and status in _PROVIDER_STATUSES else "UNKNOWN",
+    }
+
 
 class BadOutput(Exception):
     """Provider returned nothing usable (empty or blocked)."""
@@ -94,7 +113,10 @@ class GeminiAdapter:
                 raise
             except Exception as e:  # mapped below; never re-raised raw
                 err, retryable, delay = classify(e)
-                log.warning("model call failed code=%s attempt=%d", err.code, attempt)
+                fields = diagnostic_fields(e)
+                log.warning("model call failed code=%s exception_class=%s http_status=%s "
+                            "provider_status=%s attempt=%d", err.code, fields["exception_class"],
+                            fields["http_status"], fields["provider_status"], attempt)
                 if not retryable or attempt >= self.limits.max_attempts:
                     raise err from None
                 if delay is not None:

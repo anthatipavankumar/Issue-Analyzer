@@ -98,3 +98,35 @@ def test_provider_retry_delay_is_honoured_when_short_and_refused_when_long(no_sl
     with pytest.raises(AppError) as e:
         call(adapter(), make_long)
     assert e.value.code == "quota_exhausted"
+
+
+@pytest.mark.parametrize("status,category", [
+    (401, "UNAUTHENTICATED"), (403, "PERMISSION_DENIED"), (404, "NOT_FOUND"),
+    (429, "RESOURCE_EXHAUSTED"), (400, "INVALID_ARGUMENT"),
+    (500, "INTERNAL"), (503, "UNAVAILABLE"),
+])
+def test_failure_log_has_redacted_provider_metadata(status, category, caplog):
+    exc = err(status)
+    exc.status = category
+    a = adapter()
+    a.limits = replace(a.limits, max_attempts=1)
+
+    async def make():
+        raise exc
+
+    with pytest.raises(AppError):
+        call(a, make)
+    assert f"http_status={status}" in caplog.text
+    assert f"provider_status={category}" in caplog.text
+    assert f"exception_class={type(exc).__name__}" in caplog.text
+    assert "SECRET-PROVIDER-PAYLOAD" not in caplog.text
+
+
+@pytest.mark.parametrize("exc", [err(503), httpx.ConnectError("SECRET-PAYLOAD"),
+                                  asyncio.TimeoutError("SECRET-PAYLOAD"),
+                                  TypeError("SECRET-PAYLOAD")])
+def test_diagnostics_do_not_include_free_text(exc):
+    exc.status = "SECRET-PAYLOAD"
+    fields = G.diagnostic_fields(exc)
+    assert fields["provider_status"] == "UNKNOWN"
+    assert "SECRET" not in str(fields)

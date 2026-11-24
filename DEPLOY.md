@@ -86,6 +86,20 @@ private window sees nothing of the first); a restart (Render dashboard > Manual 
 present for the same browser; budget counter changes; error message when the model is busy.
 Mocked tests cannot establish any of that: they only check the code paths.
 
+## Safe Gemini diagnosis
+In Render, open **issue-analyzer-test > Logs** and select the time of the failed synthetic analysis.
+Share only the `model call failed` lines: `code`, `exception_class`, `http_status`, `provider_status`
+and `attempt`. Never share raw exception bodies, request payloads, keys or environment dumps.
+Also confirm the deployed commit and only the `GEMINI_MODEL` value from Environment; the Blueprint
+is a default, not proof of the deployed setting.
+
+If a Render shell is available, run `python -m app.check_model --list-only` there first. It prints
+the configured model, whether that key can list it, and redacted error metadata; it generates no content.
+Only if a provider generation check is still needed, run `python -m app.check_model` once in that
+same shell: it lists models and makes at most one tiny generation request, with SDK retries disabled.
+Do not run it with a local `.env` to infer which key/model Render uses. A successful list check alone
+does not prove generation quota or availability. Do not change the model or retry settings on a guess.
+
 ## Stop or remove it
 - Pause: Render dashboard > the service > **Settings > Suspend Service** (or Delete Service). Deleting the
   Render service stops the public link immediately.

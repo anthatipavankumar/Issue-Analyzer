@@ -1,5 +1,8 @@
 # STATUS
 
+## Gemini failure diagnosis (2026-11-24)
+Live text and PNG checks returned `provider_unavailable`; this maps to Google SDK APIError HTTP 5xx, but previous logs hide the precise status and category. Added allowlisted provider status, numeric HTTP status and exception class to failure logs without messages, details or request content. `app.check_model --list-only` checks model listing without generation; the default helper now makes at most one tiny generation request with SDK retries disabled and emits safe failure metadata. Application model, retries and request schema unchanged. Render settings/logs require a connected Render account or safe user-supplied output; deployed model/key access and the exact server error remain unconfirmed. No provider call made during this diagnosis. Saved-history isolation/persistence and deployed diagnostic verification remain pending.
+
 ## Production dependency fix (2026-11-24)
 Moved the existing `httpx==0.28.1` pin from development requirements into production requirements; both `app/gemini.py` and `app/store.py` import it. No other dependency pins or application behavior changed.
 Verified in a clean temporary Python 3.12.10 environment with only `requirements.txt` installed: imports of `app.gemini`, `app.store`, `app.main`, `app.__main__`, `app.extract` and `app.pipeline` passed with pytest absent; `pip check` passed. After installing only `pytest==9.2.0` as the test runner, `python -m pytest -q --tb=short --basetemp=<temporary test directory> tests/test_gemini.py tests/test_public.py` passed (21 tests); `pip check` passed again. Checks used a temporary source copy, without the original `.env`, database or `.venv`. Render deployment has not been checked.
