@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue Analyzer</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 6h22a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H15l-6 5v-5H5a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z" fill="currentColor"/><circle cx="10" cy="14.5" r="1.8" fill="#fff"/><circle cx="16" cy="14.5" r="1.8" fill="#fff"/><circle cx="22" cy="14.5" r="1.8" fill="#fff"/></svg>
+      <span>Issue Analyzer</span>
+    </div>
+    <nav aria-label="Main">
+      <button type="button" class="nav-tab" id="nav-analyze" aria-current="page">Analyze</button>
+      <button type="button" class="nav-tab" id="nav-history">History</button>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="page" tabindex="-1">
+
+  <!-- 01 Input -->
+  <section id="screen-input" aria-labelledby="h-input">
+    <h1 id="h-input">Understand the issue.</h1>
+    <p class="lede">Turn a support conversation into a clear summary.</p>
+
+    <div id="setup-banner" class="banner warn" role="status" hidden></div>
+    <div id="public-notice" class="banner notice" role="note" hidden></div>
+
+    <div class="mode-row">
+      <div class="seg" role="radiogroup" aria-label="Source type">
+        <button type="button" role="radio" id="mode-text" aria-checked="true">Write or paste</button>
+        <button type="button" role="radio" id="mode-file" aria-checked="false">Upload a file</button>
+      </div>
+      <p class="hint">TXT, PDF, PNG, JPG, CSV, XLSX &middot; Up to 10&nbsp;MiB per file</p>
+    </div>
+
+    <div id="pane-text">
+      <label for="source-text" class="sr">Support conversation</label>
+      <textarea id="source-text" spellcheck="false" placeholder="Paste or type the support conversation here."></textarea>
+    </div>
+
+    <div id="pane-file" hidden>
+      <div id="drop" class="drop">
+        <input type="file" id="file-input" class="sr" accept=".txt,.csv,.xlsx,.pdf,.png,.jpg,.jpeg" aria-label="Choose a file to analyze">
+        <p class="drop-title">Drop a file here</p>
+        <p class="hint">or</p>
+        <button type="button" class="btn secondary" id="choose-file">Choose a file</button>
+      </div>
+      <div id="file-chip" class="chip" hidden>
+        <span class="chip-name" id="file-name"></span>
+        <span class="chip-size" id="file-size"></span>
+        <button type="button" class="btn link" id="remove-file">Remove file</button>
+      </div>
+    </div>
+
+    <div id="error-box" class="banner error" role="alert" hidden>
+      <strong id="error-title"></strong>
+      <span id="error-text"></span>
+    </div>
+
+    <div class="action-row">
+      <p class="hint">One conversation at a time</p>
+      <button type="button" class="btn primary" id="analyze-btn">Analyze</button>
+    </div>
+
+    <div id="progress" class="progress" role="status" aria-live="polite" hidden>
+      <span class="spinner" aria-hidden="true"></span>
+      <div class="progress-body">
+        <strong>Analyzing conversation&hellip;</strong>
+        <span id="progress-text">Starting.</span>
+      </div>
+      <button type="button" class="btn secondary small" id="cancel-btn">Cancel</button>
+    </div>
+  </section>
+
+  <!-- 02 Summary -->
+  <section id="screen-summary" aria-labelledby="h-summary" hidden>
+    <div class="title-row">
+      <h1 id="h-summary" tabindex="-1">Issue summary</h1>
+      <button type="button" class="btn outline" id="new-analysis">New analysis</button>
+    </div>
+    <p class="lede" id="summary-meta"></p>
+    <section class="glance" id="glance" aria-labelledby="glance-title" hidden>
+      <h2 id="glance-title">At a glance</h2>
+      <dl>
+        <div class="g-row"><dt>Customer</dt><dd id="g-customer"></dd></div>
+        <div class="g-row"><dt>Product</dt><dd id="g-product"></dd></div>
+        <div class="g-row"><dt>Issue</dt><dd id="g-issue"></dd></div>
+      </dl>
+    </section>
+    <article class="card">
+      <p id="summary-text" class="narrative"></p>
+      <div class="saved" id="saved-note">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 12.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Saved to history</span>
+      </div>
+    </article>
+    <p class="note">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Unclear or missing details remain unspecified.</span>
+    </p>
+  </section>
+
+  <!-- 03 History -->
+  <section id="screen-history" aria-labelledby="h-history" hidden>
+    <h1 id="h-history" tabindex="-1">History</h1>
+    <p class="lede" id="history-lede">Your previous analyses, saved on this device.</p>
+    <div class="search">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <label for="search" class="sr">Search summaries</label>
+      <input type="search" id="search" placeholder="Search summaries" autocomplete="off">
+    </div>
+    <div id="history-error" class="banner error" role="alert" hidden></div>
+    <ul id="history-list" class="list"></ul>
+    <p id="history-empty" class="empty" hidden></p>
+    <p class="foot" id="history-foot">History stays available after restarting the app.</p>
+  </section>
+</main>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title">Replace your input?</h2>
+    <p id="confirm-text"></p>
+    <div class="dlg-actions">
+      <button type="submit" value="cancel" class="btn secondary" id="confirm-cancel">Keep what I have</button>
+      <button type="submit" value="ok" class="btn primary" id="confirm-ok">Replace</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+# STATUS
+
+Updated: 2026-11-24. Built in `C:\Users\7030248\projects\Issue Analyzer` (user override of the path in CLAUDE.md). No git repo; nothing committed. Old customer-issue-analyzer project not present and untouched.
+
+## Implemented
+Backend (`app/`): config + central limits, errors, SQLite history (idempotent insert), extractors (TXT, CSV, XLSX all sheets, PNG/JPG, PDF text + scanned/mixed pages), Gemini adapter (bounded retry, error mapping), pipeline (chunking with overlap, per-chunk structured facts, coverage check, hierarchical grouping, supersession, compose + validation), FastAPI routes with NDJSON progress stream, `python -m app` (127.0.0.1, first free port from 8765), `python -m app.check_model`.
+UI (`static/`): 3 screens per the approved preview, mode exclusivity with confirm dialogs, cancel, real stage text, history search, reduced-motion, narrow layout.
+Deviations from PLAN.md: no `start.ps1` (README gives commands); uploads are raw-body requests (no multipart) read in memory, so no temp files exist to clean up.
+
+## Verified
+- `.venv\Scripts\python.exe -m pytest -q` -> 39 passed (synthetic fixtures + TEST-ONLY scripted provider: mechanics only).
+- Browser smoke (built-in browser, test-only fake provider server on temp data): paste -> loading card with stage text -> summary with "Saved to history" -> History list + search no-match -> source-switch confirm dialog keeps draft -> 375 px layout. Real app on 8765 shows the setup banner and disabled Analyze (no key configured).
+
+## Live check (2026-11-24, user-authorized, synthetic fixture only)
+gemini-3.8-flash: 503 high demand on every attempt. gemini-3.5-flash-lite (one-run override, .env untouched): intermittent 503s, one run failed, one produced a validated 95-word narrative: headphones dispatched (TRK-55102), monitor refund pending not paid, IDs/amount verbatim, injection ignored; the pickup correction was reported as a customer/agent disagreement (17 vs 18 November) rather than resolved. Single run, not a statistical accuracy claim.
+After the correction fix (stronger extraction prompt + `infer_corrections` safety net: needs a correction cue AND the replaced value named and found in an earlier same-issue claim): one live rerun on gemini-3.5-flash-lite gave a 106-word narrative reporting the pickup as corrected to 18 November (17 November no longer shown), refund still pending, other checks unchanged. 41 tests pass.
+
+## At a glance panel (added on user request; supersedes CLAUDE.md's "no separate entity boxes")
+Customer / Product / Issue rows above the narrative. Customer = verified name (+ID), Products = names copied from the source and kept per issue, Issue = one validated sentence (IDs, amounts and brand/model-like names must appear in the source; each issue's product must be named). Stored as JSON in `analyses.glance` (migrated in place; older rows stay NULL and the panel is hidden, nothing invented). 49 tests pass; browser-checked with the fake-provider server (multi-product, "Not provided", older record). One live run on gemini-3.5-flash-lite produced the correct panel for the synthetic fixture.
+
+## No-issue conversations (user sample: thanks-only chat between Anu and Vikram)
+Fixes: extraction schema gained `is_problem` (pleasantries/"everything works" are never issues; such issues are discarded in code); no-issue result now returns glance {customer: name, products: [], issue: "No issues found."} and a narrative naming the customer; customer name falls back to an explicit "Customer - Name:" / "Customer (Name):" speaker label when the model returns none (ambiguous labels are not guessed); minimum narrative length lowered 20 -> 8 words so short valid summaries are not rejected. Fixture: tests/fixtures/thanks_no_issue.txt. 54 tests pass. Live run of the sample on gemini-3.5-flash-lite (the .env model): customer "Anu", issue "No issues found.". The exact original failure message was not captured, so the root cause is inferred (spurious issue or over-strict validation), not reproduced.
+
+## Hosted test deployment (prepared, NOT deployed)
+Host: Render free web service (private GitHub repo) + Turso free DB (durable history over HTTPS). Code: `app/store.py` (one SQL layer, SQLite or Turso backend), `app/sessions.py`, public-mode config/limits in `app/config.py`, `app/main.py` (cookie sessions, rate limits, durable usage budget, retention, heartbeat), `render.yaml`, `.python-version`, `DEPLOY.md`, `app/check_store.py`. 70 tests pass (new: tests/test_public.py with a TEST-ONLY Turso stand-in: isolation, cookies, rate limits, budget, retention, outage handling, secret scan). Hosted-mode UI notice checked in the browser with the fake provider. Waiting on the user: private GitHub repo + push, Turso DB, Render Blueprint with 3 secrets (see DEPLOY.md). Not verified: real Turso protocol behaviour, Render streaming timeouts, live HTTPS URL.
+
+## NOT verified
+- Repeatability of live results, multi-chunk live runs, live image/scanned-PDF transcription. Model id `gemini-3.8-flash` (from the user, unverified; check with `app.check_model`). Free quota. Upload through the browser file picker/drag-drop (API path tested only). Visual check of reduced-motion.
+
+## Next (historical)
+1. User saves key + model in `.env` privately, restarts the app, confirms.
+2. Run `.venv\Scripts\python.exe -m app.check_model`.
+3. One synthetic live run with `tests\builders.long_conversation()` text; review narrative against the fixture (headphones dispatched; monitor refund pending not paid; pickup 18 November; injection ignored; IDs/amount verbatim).

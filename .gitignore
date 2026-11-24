@@ -1,0 +1,11 @@
+.venv/
+.env
+.env.*
+!.env.example
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.sqlite3
+*.sqlite3-*
+Issue_Analyzer_Claude_Starter.zip

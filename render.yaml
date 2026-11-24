@@ -1,0 +1,33 @@
+# Render Blueprint for the free hosted test. Secrets are NOT stored here: values marked `sync: false`
+# are typed into Render's dashboard once, when the Blueprint is first created.
+services:
+  - type: web
+    name: issue-analyzer-test
+    runtime: python
+    plan: free              # must be explicit: Render's default plan is a paid one
+    region: oregon
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: PUBLIC_MODE
+        value: "1"
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: HISTORY_RETENTION_DAYS
+        value: "7"
+      - key: BUDGET_DAILY_ANALYSES
+        value: "30"
+      - key: BUDGET_DAILY_MODEL_CALLS
+        value: "250"
+      - key: BUDGET_TOTAL_MODEL_CALLS
+        value: "2500"
