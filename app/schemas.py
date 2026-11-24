@@ -55,3 +55,7 @@ class NarrativeOut(BaseModel):
     title: str
     narrative: str
     issue_sentence: str
+
+
+class ShortAnalysis(ChunkFacts):
+    summary: NarrativeOut

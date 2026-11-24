@@ -51,6 +51,9 @@ Hugging Face's own docs.
   Failed analyses still count the model calls they used. Change them in Render's environment settings.
   Gemini SDK retries are disabled; the adapter owns bounded retries, and every attempt counts against
   the per-analysis call limit and recorded usage. The overall analysis deadline also covers retry waits.
+  One complete source up to 2,000 characters can return facts and a draft in one structured call;
+  all existing source/status/narrative checks still apply. A rejected draft uses the existing bounded
+  rewrite path. Images still need a separate transcription call, and longer sources retain full coverage.
 - **Errors** are fixed plain-language messages: no paths, keys or provider payloads.
 
 ## Your steps (about 20 minutes)

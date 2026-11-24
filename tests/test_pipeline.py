@@ -269,6 +269,71 @@ def test_short_but_valid_narratives_are_accepted():
     assert validate_narrative("The customer asked about a late parcel today.", [], "") == []
 
 
+@pytest.mark.parametrize("draft_error", [None, "omitted", "false_dispatch", "invented_id"])
+@pytest.mark.parametrize("image_input", [False, True])
+def test_combined_short_source_keeps_all_validation(draft_error, image_input):
+    import json
+    import re
+    from app.schemas import ShortAnalysis, NarrativeOut
+    from app.pipeline import negative_statuses
+
+    fixture = Path(__file__).parent / "fixtures" / "kettle_fulfillment"
+    case = json.loads(fixture.with_suffix(".json").read_text())
+    fixed = {"title": "Kettle replacement pending",
+             "narrative": "Nila Test reported a green kettle leak. A replacement was approved but has not shipped. No refund was requested or paid.",
+             "issue_sentence": "The green kettle leaks; a replacement was approved but has not shipped, and no refund was requested or paid."}
+
+    class Provider:
+        supports_short_analysis = True
+
+        def __init__(self):
+            self.calls = []
+
+        async def transcribe(self, *args):
+            self.calls.append("image")
+            return case["transcript"]
+
+        async def generate(self, system, user, schema):
+            self.calls.append(schema.__name__)
+            if schema is NarrativeOut:
+                return json.dumps(fixed)
+            assert schema is ShortAnalysis
+            positions = sorted({int(n) for n in re.findall(r"\[#(\d+) \|", user)})
+            texts = [("stated", "The green kettle leaks from its base."),
+                     ("approved", "A replacement kettle was approved."),
+                     ("pending", "It has not shipped."), ("stated", "No refund was requested or paid.")]
+            summary = dict(fixed)
+            if draft_error == "omitted":
+                summary = case["observed_output"]
+            elif draft_error == "false_dispatch":
+                summary["narrative"] += " The replacement was shipped."
+            elif draft_error == "invented_id":
+                summary["narrative"] += " Order ORD-999 is involved."
+            return json.dumps({"customer_name": "Nila Test", "customer_id": "", "issues": [{
+                "is_problem": True, "key": "kettle-leak", "subject": "green kettle leaks", "products": ["green kettle"],
+                "claims": [{"who": "agent", "state": state, "text": text, "amount": "", "identifier": "",
+                            "timestamp": "", "positions": positions, "corrects_positions": []} for state, text in texts]}],
+                "contradictions": [], "unsupplied_attachments": [], "no_issue": False, "summary": summary})
+
+    p = Provider()
+    items = (extract("png", fixture.with_suffix(".png").read_bytes(), LIMITS) if image_input
+             else from_text(case["transcript"], LIMITS))
+    result = run(p, items, LIMITS)
+    expected_calls = (["image"] if image_input else []) + ["ShortAnalysis"] + (["NarrativeOut"] if draft_error else [])
+    assert p.calls == expected_calls and result.calls == len(expected_calls)
+    assert result.narrative == fixed["narrative"] and result.glance["issue"] == fixed["issue_sentence"]
+    assert negative_statuses(result.narrative) == {"shipment:not_shipped", "refund:not_requested", "refund:not_paid"}
+
+
+def test_combined_capability_does_not_change_long_coverage_path():
+    p = FakeProvider()
+    p.supports_short_analysis = True
+    result = run(p, long_items())
+    assert result.chunks > 1 and "ShortAnalysis" not in p.calls
+    assert "ChunkFacts" in p.calls and "NarrativeOut" in p.calls
+    assert p.seen_core == set(range(1, len(long_items()) + 1))
+
+
 def test_png_preserves_negative_fulfillment_and_exact_refund_stages():
     """Replay the exact PNG/observed omission with scripted intermediate responses, offline."""
     import hashlib

@@ -6,6 +6,7 @@ capped exponential backoff; daily/zero quota and auth errors fail immediately.""
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 import re
@@ -96,6 +97,8 @@ def classify(e: Exception) -> tuple[AppError, bool, float | None]:
 
 
 class GeminiAdapter:
+    supports_short_analysis = True
+
     def __init__(self, api_key: str, model: str, limits: Limits):
         self.model = model
         self.limits = limits
@@ -154,7 +157,11 @@ class GeminiAdapter:
             return await self.client.aio.models.generate_content(model=self.model, contents=user, config=cfg)
 
         stage = {"ChunkFacts": "extraction", "GroupResult": "consolidation",
-                 "NarrativeOut": "summary_generation"}.get(schema.__name__, "structured_output")
+                 "NarrativeOut": "summary_generation", "ShortAnalysis": "short_analysis"}.get(
+                     schema.__name__, "structured_output")
+        log.info("model request stage=%s input_chars=%d system_chars=%d schema_chars=%d "
+                 "output_token_limit=model_default temperature=0.0", stage, len(user), len(system),
+                 len(json.dumps(schema.model_json_schema())))
         r = await self._call(make, stage)
         text = getattr(r, "text", None)
         if not text:

@@ -30,6 +30,7 @@ class Limits:
     max_chunks: int = 60
     max_model_calls: int = 150  # per analysis, including retries of malformed output
     chunk_chars: int = 12_000
+    short_source_chars: int = 2_000  # one complete chunk may return facts and a validated draft together
     overlap_segments: int = 3
     segment_max_chars: int = 3_000  # larger messages are split, never truncated
     min_page_text_chars: int = 40  # below this a PDF page is read visually
