@@ -299,16 +299,21 @@ class Pipeline:
         self.L = limits
         self.stage = on_stage or (lambda s: None)
         self.calls = 0
+        register = getattr(provider, "set_attempt_callback", None)
+        self._counts_attempts = callable(register)
+        if self._counts_attempts:
+            register(self._use_call)
 
     def _use_call(self) -> None:
-        self.calls += 1
-        if self.calls > self.L.max_model_calls:
+        if self.calls >= self.L.max_model_calls:
             raise AppError("over_budget", "This source needs more model calls than this release allows. "
                            "Try a shorter source.", 413)
+        self.calls += 1
 
     async def _json(self, system: str, user: str, schema):
         for attempt in (1, 2):
-            self._use_call()
+            if not self._counts_attempts:
+                self._use_call()
             try:
                 raw = await self.p.generate(system, user, schema)
                 return schema.model_validate_json(raw)
@@ -332,7 +337,8 @@ class Pipeline:
         async def one(idx: int, it: Item):
             nonlocal done
             async with sem:
-                self._use_call()
+                if not self._counts_attempts:
+                    self._use_call()
                 try:
                     text = await self.p.transcribe(it.mime, it.data, it.label)
                 except BadOutput:

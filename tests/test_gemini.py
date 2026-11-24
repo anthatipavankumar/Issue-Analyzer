@@ -1,6 +1,8 @@
 """Adapter error mapping and bounded retry (no network)."""
 import asyncio
 from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -9,12 +11,16 @@ from google.genai import errors as gerrors
 import app.gemini as G
 from app.config import LIMITS
 from app.errors import AppError
+from app.extract import Item
+from app.pipeline import Pipeline
+from app.schemas import ChunkFacts
 
 
 def adapter():
     a = G.GeminiAdapter.__new__(G.GeminiAdapter)
     a.model = "m"
     a.limits = replace(LIMITS, call_timeout_s=1.0)
+    a._before_attempt = None
     return a
 
 
@@ -130,3 +136,70 @@ def test_diagnostics_do_not_include_free_text(exc):
     fields = G.diagnostic_fields(exc)
     assert fields["provider_status"] == "UNKNOWN"
     assert "SECRET" not in str(fields)
+
+
+def test_adapter_disables_sdk_retries(monkeypatch):
+    factory = Mock()
+    monkeypatch.setattr(G.genai, "Client", factory)
+    G.GeminiAdapter("test-key", "test-model", LIMITS)
+    options = factory.call_args.kwargs["http_options"]
+    assert options.retry_options.attempts == 1
+    assert options.timeout == LIMITS.call_timeout_s * 1000
+
+
+@pytest.mark.parametrize("budget", [2, 3])
+def test_pipeline_counts_actual_attempts_and_enforces_budget(budget):
+    a = adapter()
+    attempts = []
+
+    async def generate_content(**kwargs):
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise err(503)
+        return SimpleNamespace(text='{"customer_name":"", "customer_id":"", "issues":[], '
+                                    '"contradictions":[], "unsupplied_attachments":[], "no_issue":true}')
+
+    a.client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+    pipe = Pipeline(a, replace(LIMITS, max_model_calls=budget))
+    if budget == 2:
+        with pytest.raises(AppError) as caught:
+            asyncio.run(pipe._json("system", "synthetic", ChunkFacts))
+        assert caught.value.code == "over_budget"
+    else:
+        assert asyncio.run(pipe._json("system", "synthetic", ChunkFacts)).no_issue
+    assert len(attempts) == pipe.calls == budget
+
+
+def test_outer_deadline_cancels_attempt_without_retrying():
+    a = adapter()
+    pipe = Pipeline(a, LIMITS)
+    attempts = []
+
+    async def make():
+        attempts.append(1)
+        await asyncio.Event().wait()
+
+    async def run():
+        async with asyncio.timeout(0.01):
+            await a._call(make)
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(run())
+    assert len(attempts) == pipe.calls == 1
+
+
+def test_visual_attempts_are_counted_once_including_retries():
+    a = adapter()
+    attempts = []
+
+    async def generate_content(**kwargs):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise err(503)
+        return SimpleNamespace(text="Synthetic image transcription")
+
+    a.client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+    pipe = Pipeline(a, LIMITS)
+    items = asyncio.run(pipe._resolve_visual([Item("visual", "Image 1", mime="image/png", data=b"synthetic")]))
+    assert items[0].text == "Synthetic image transcription"
+    assert len(attempts) == pipe.calls == 2

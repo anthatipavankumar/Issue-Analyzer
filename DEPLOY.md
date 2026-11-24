@@ -49,6 +49,8 @@ Hugging Face's own docs.
 - **Usage budget (durable, stored in Turso):** new analyses stop when any of these is reached:
   `BUDGET_DAILY_ANALYSES` (30/day), `BUDGET_DAILY_MODEL_CALLS` (250/day), `BUDGET_TOTAL_MODEL_CALLS` (2500 total).
   Failed analyses still count the model calls they used. Change them in Render's environment settings.
+  Gemini SDK retries are disabled; the adapter owns bounded retries, and every attempt counts against
+  the per-analysis call limit and recorded usage. The overall analysis deadline also covers retry waits.
 - **Errors** are fixed plain-language messages: no paths, keys or provider payloads.
 
 ## Your steps (about 20 minutes)

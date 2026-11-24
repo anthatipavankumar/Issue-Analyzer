@@ -9,6 +9,7 @@ import asyncio
 import logging
 import random
 import re
+from typing import Callable
 
 import httpx
 from google import genai
@@ -98,15 +99,24 @@ class GeminiAdapter:
     def __init__(self, api_key: str, model: str, limits: Limits):
         self.model = model
         self.limits = limits
+        self._before_attempt: Callable[[], None] | None = None
         self.client = genai.Client(
             api_key=api_key,
-            http_options=types.HttpOptions(timeout=int(limits.call_timeout_s * 1000)),
+            # The adapter owns retries; hidden SDK retries bypass our call accounting.
+            http_options=types.HttpOptions(timeout=int(limits.call_timeout_s * 1000),
+                                           retry_options=types.HttpRetryOptions(attempts=1)),
         )
+
+    def set_attempt_callback(self, callback: Callable[[], None]) -> None:
+        """Reserve each actual provider attempt in the owning pipeline's budget."""
+        self._before_attempt = callback
 
     async def _call(self, make):
         attempt = 0
         while True:
             attempt += 1
+            if self._before_attempt is not None:
+                self._before_attempt()
             try:
                 return await asyncio.wait_for(make(), self.limits.call_timeout_s + 5)
             except asyncio.CancelledError:
