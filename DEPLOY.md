@@ -52,30 +52,19 @@ Hugging Face's own docs.
 - **Errors** are fixed plain-language messages: no paths, keys or provider payloads.
 
 ## Your steps (about 20 minutes)
-1. **Private GitHub repository.** Create an empty **private** repo (e.g. `issue-analyzer-test`) at github.com.
-   Then, in PowerShell, from the project folder (I did not commit or push anything, per CLAUDE.md):
+1. **Private GitHub repository.** The local Git repository already exists on branch `master` with one commit
+   (43 files; `.env`, `data/`, `.venv/`, databases, caches and the zip are excluded and were checked), and `origin`
+   is set to `https://github.com/anthatipavankumar/Issue-Analyzer.git`. On 2026-11-24 this laptop's network
+   (the Allsec web filter) blocks github.com, so the repository could not be created or pushed from here. From a
+   network where GitHub works (home Wi-Fi/hotspot, or after IT allows it): create an **empty private** repository
+   named `Issue-Analyzer` under your account (no README or licence), then in PowerShell:
    ```powershell
    cd "C:\Users\7030248\projects\Issue Analyzer"
    ```
    ```powershell
-   git init -b main
+   git push -u origin master
    ```
-   ```powershell
-   git add .
-   ```
-   ```powershell
-   git status
-   ```
-   Check the list: it must NOT contain `.env`, `data/` or any `.sqlite3` file (they are git-ignored).
-   ```powershell
-   git commit -m "Issue Analyzer hosted test"
-   ```
-   ```powershell
-   git remote add origin https://github.com/YOUR-NAME/issue-analyzer-test.git
-   ```
-   ```powershell
-   git push -u origin main
-   ```
+   Never use `--force`, and do not turn off TLS verification to get around the filter.
 2. **Turso database.** Sign up at turso.tech (free plan). Create a database, then copy its **URL**
    (`libsql://...turso.io`) and create a **database auth token**. Keep both private.
 3. **Optional but recommended: check Turso from your laptop first.** Add two lines to your local `.env`
