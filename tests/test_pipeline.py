@@ -267,3 +267,74 @@ def test_customer_name_falls_back_to_explicit_speaker_label():
 def test_short_but_valid_narratives_are_accepted():
     from app.pipeline import validate_narrative
     assert validate_narrative("The customer asked about a late parcel today.", [], "") == []
+
+
+def test_png_preserves_negative_fulfillment_and_exact_refund_stages():
+    """Replay the exact PNG/observed omission with scripted intermediate responses, offline."""
+    import hashlib
+    import json
+    import re
+    from app.pipeline import negative_statuses, validate_issue_sentence
+    from app.schemas import ChunkFacts, NarrativeOut
+
+    fixture = Path(__file__).parent / "fixtures" / "kettle_fulfillment"
+    data = fixture.with_suffix(".png").read_bytes()
+    case = json.loads(fixture.with_suffix(".json").read_text())
+    assert hashlib.sha256(data).hexdigest() == case["png_sha256"]
+    expected = {"shipment:not_shipped", "refund:not_requested", "refund:not_paid"}
+    assert negative_statuses(case["transcript"]) == expected
+    assert negative_statuses("No refund was approved or issued.") == {"refund:not_approved", "refund:not_issued"}
+    assert negative_statuses("A refund was requested, but not approved.") != {"refund:not_requested"}
+
+    class Provider:
+        extraction_calls = 0
+        composition_calls = 0
+        claims = None
+
+        async def transcribe(self, mime, image, label):
+            assert image == data
+            return case["transcript"]
+
+        async def generate(self, system, user, schema):
+            if schema is ChunkFacts:
+                self.extraction_calls += 1
+                positions = [int(n) for n in re.findall(r"\[#(\d+) \|", user)]
+                texts = [("stated", "The green kettle leaks from its base."),
+                         ("approved", "A replacement kettle was approved.")]
+                if self.extraction_calls > 1:
+                    texts += [("pending", "It has not shipped."),
+                              ("stated", "No refund was requested or paid.")]
+                self.claims = [{"who": "agent", "state": state, "text": text, "amount": "",
+                                "identifier": "", "timestamp": "", "positions": positions,
+                                "corrects_positions": []} for state, text in texts]
+                return json.dumps({"customer_name": "Nila Test", "customer_id": "", "issues": [{
+                    "is_problem": True, "key": "kettle-leak", "subject": "green kettle leaks",
+                    "products": ["green kettle"], "claims": self.claims}],
+                    "contradictions": [], "unsupplied_attachments": [], "no_issue": False})
+            assert schema is NarrativeOut
+            self.composition_calls += 1
+            for text in ("not shipped", "No refund was requested or paid"):
+                assert text in user  # survives sanitation and consolidation into composition facts
+            if self.composition_calls == 1:
+                return json.dumps(case["observed_output"])
+            assert "refund:not_requested" in user and "shipment:not_shipped" in user
+            return json.dumps({"title": "Kettle replacement pending",
+                "narrative": "Nila Test reported a green kettle leak. A replacement was approved but has not shipped. No refund was requested or paid.",
+                "issue_sentence": "The green kettle leaks; a replacement was approved but has not shipped, and no refund was requested or paid."})
+
+    provider = Provider()
+    result = run(provider, extract("png", data, LIMITS), LIMITS)
+    assert provider.extraction_calls == provider.composition_calls == 2
+    assert negative_statuses(result.narrative) == negative_statuses(result.glance["issue"]) == expected
+    assert "approved" in result.narrative and "approved" in result.glance["issue"]
+    assert len(result.narrative.split()) < 60
+    # Substituting a different refund stage cannot satisfy the original claims.
+    from app.pipeline import IssueRec, norm
+    from app.schemas import ClaimM
+    claims = [ClaimM.model_validate(c) for c in provider.claims]
+    issues = [(IssueRec(1, "kettle-leak", "green kettle leaks", claims, ["green kettle"]), [False] * len(claims))]
+    for changed in ("approved", "issued"):
+        wrong = result.narrative.replace("requested", changed)
+        assert any("refund:not_requested" in p for p in validate_narrative(wrong, issues, norm(case["transcript"])))
+        wrong_panel = result.glance["issue"].replace("requested", changed)
+        assert any("refund:not_requested" in p for p in validate_issue_sentence(wrong_panel, issues, norm(case["transcript"])))

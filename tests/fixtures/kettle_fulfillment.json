@@ -1,0 +1,9 @@
+{
+  "png_sha256": "b88a049065e006510873e8263624dc400ca064478224c2ef7c2443d68d0bc085",
+  "transcript": "Synthetic support conversation\n\nCustomer (Nila Test): Order PNG-TEST-2411.\n\nMy green kettle leaks from its base.\n\nAgent: A replacement kettle was approved.\n\nIt has not shipped. No refund was requested or paid.",
+  "observed_output": {
+    "title": "Green Kettle Replacement Case",
+    "narrative": "Customer Nila Test reported that the green kettle from order PNG-TEST-2411 leaks from its base. Regarding this issue, an agent approved a replacement kettle.",
+    "issue_sentence": "The customer reported that the green kettle leaks from its base."
+  }
+}
