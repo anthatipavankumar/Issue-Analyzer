@@ -90,8 +90,10 @@ Mocked tests cannot establish any of that: they only check the code paths.
 
 ## Safe Gemini diagnosis
 In Render, open **issue-analyzer-test > Logs** and select the time of the failed synthetic analysis.
-Share only the `model call failed` lines: `code`, `exception_class`, `http_status`, `provider_status`
-and `attempt`. Never share raw exception bodies, request payloads, keys or environment dumps.
+Share only the `model call failed` / `model call succeeded` lines: `code`, `exception_class`,
+`http_status`, `provider_status`, `stage`, `call` and `attempt`, plus the startup `deployment commit`
+line. Stages distinguish image extraction, fact extraction, consolidation and summary generation.
+Never share raw exception bodies, request payloads, keys or environment dumps.
 Also confirm the deployed commit and only the `GEMINI_MODEL` value from Environment; the Blueprint
 is a default, not proof of the deployed setting.
 

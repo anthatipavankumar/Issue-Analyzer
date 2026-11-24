@@ -21,6 +21,7 @@ def adapter():
     a.model = "m"
     a.limits = replace(LIMITS, call_timeout_s=1.0)
     a._before_attempt = None
+    a._provider_calls = 0
     return a
 
 
@@ -203,3 +204,29 @@ def test_visual_attempts_are_counted_once_including_retries():
     items = asyncio.run(pipe._resolve_visual([Item("visual", "Image 1", mime="image/png", data=b"synthetic")]))
     assert items[0].text == "Synthetic image transcription"
     assert len(attempts) == pipe.calls == 2
+
+
+def test_failure_identifies_stage_and_global_attempt_without_repeating_success(caplog):
+    a = adapter()
+    pipe = Pipeline(a, LIMITS)
+    successes = []
+
+    async def transcribe():
+        successes.append(1)
+        return "synthetic transcript"
+
+    async def extract():
+        raise err(503)
+
+    async def run():
+        await a._call(transcribe, "image_extraction")
+        await a._call(extract, "extraction")
+
+    with caplog.at_level("INFO", logger="issue_analyzer.gemini"):
+        with pytest.raises(AppError):
+            asyncio.run(run())
+    assert len(successes) == 1 and pipe.calls == 4
+    assert "succeeded stage=image_extraction call=1 attempt=1" in caplog.text
+    for call_number, attempt in ((2, 1), (3, 2), (4, 3)):
+        assert f"stage=extraction call={call_number} attempt={attempt}" in caplog.text
+    assert "SECRET-PROVIDER-PAYLOAD" not in caplog.text

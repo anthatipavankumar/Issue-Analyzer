@@ -37,7 +37,7 @@
         <button type="button" role="radio" id="mode-text" aria-checked="true">Write or paste</button>
         <button type="button" role="radio" id="mode-file" aria-checked="false">Upload a file</button>
       </div>
-      <p class="hint">TXT, PDF, PNG, JPG, CSV, XLSX &middot; Up to 10&nbsp;MiB per file</p>
+      <p class="hint">TXT, PDF, PNG, JPG, CSV, XLSX &middot; <span id="upload-limit">Checking upload limit…</span></p>
     </div>
 
     <div id="pane-text">
@@ -66,7 +66,7 @@
 
     <div class="action-row">
       <p class="hint">One conversation at a time</p>
-      <button type="button" class="btn primary" id="analyze-btn">Analyze</button>
+      <button type="button" class="btn primary" id="analyze-btn" disabled>Analyze</button>
     </div>
 
     <div id="progress" class="progress" role="status" aria-live="polite" hidden>

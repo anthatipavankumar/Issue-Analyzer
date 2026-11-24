@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import socket
 
 import uvicorn
@@ -24,6 +25,9 @@ def free_port(start: int) -> int:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     if load_deploy().public:  # hosted: bind to the platform's PORT on all interfaces, trust its proxy headers
+        commit = os.environ.get("RENDER_GIT_COMMIT", "")
+        safe_commit = commit if re.fullmatch(r"[0-9a-fA-F]{40,64}", commit) else "unknown"
+        logging.getLogger("issue_analyzer").info("deployment commit=%s", safe_commit)
         port = int(os.environ.get("PORT", "10000"))
         print(f"Issue Analyzer (hosted mode) listening on 0.0.0.0:{port}", flush=True)
         uvicorn.run("app.main:app", host="0.0.0.0", port=port, log_level="warning", access_log=False,

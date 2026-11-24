@@ -100,6 +100,7 @@ class GeminiAdapter:
         self.model = model
         self.limits = limits
         self._before_attempt: Callable[[], None] | None = None
+        self._provider_calls = 0
         self.client = genai.Client(
             api_key=api_key,
             # The adapter owns retries; hidden SDK retries bypass our call accounting.
@@ -111,22 +112,26 @@ class GeminiAdapter:
         """Reserve each actual provider attempt in the owning pipeline's budget."""
         self._before_attempt = callback
 
-    async def _call(self, make):
+    async def _call(self, make, stage: str = "unknown"):
         attempt = 0
         while True:
             attempt += 1
             if self._before_attempt is not None:
                 self._before_attempt()
+            self._provider_calls += 1
+            call_number = self._provider_calls
             try:
-                return await asyncio.wait_for(make(), self.limits.call_timeout_s + 5)
+                result = await asyncio.wait_for(make(), self.limits.call_timeout_s + 5)
+                log.info("model call succeeded stage=%s call=%d attempt=%d", stage, call_number, attempt)
+                return result
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # mapped below; never re-raised raw
                 err, retryable, delay = classify(e)
                 fields = diagnostic_fields(e)
                 log.warning("model call failed code=%s exception_class=%s http_status=%s "
-                            "provider_status=%s attempt=%d", err.code, fields["exception_class"],
-                            fields["http_status"], fields["provider_status"], attempt)
+                            "provider_status=%s stage=%s call=%d attempt=%d", err.code, fields["exception_class"],
+                            fields["http_status"], fields["provider_status"], stage, call_number, attempt)
                 if not retryable or attempt >= self.limits.max_attempts:
                     raise err from None
                 if delay is not None:
@@ -148,7 +153,9 @@ class GeminiAdapter:
         async def make():
             return await self.client.aio.models.generate_content(model=self.model, contents=user, config=cfg)
 
-        r = await self._call(make)
+        stage = {"ChunkFacts": "extraction", "GroupResult": "consolidation",
+                 "NarrativeOut": "summary_generation"}.get(schema.__name__, "structured_output")
+        r = await self._call(make, stage)
         text = getattr(r, "text", None)
         if not text:
             raise BadOutput("empty response")
@@ -161,5 +168,5 @@ class GeminiAdapter:
         async def make():
             return await self.client.aio.models.generate_content(model=self.model, contents=contents, config=cfg)
 
-        r = await self._call(make)
+        r = await self._call(make, "image_extraction")
         return getattr(r, "text", None) or ""

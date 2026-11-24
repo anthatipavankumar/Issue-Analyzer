@@ -2,7 +2,7 @@
 /* Issue Analyzer UI. Provider/user text is only ever written with textContent. */
 (function () {
   const $ = (id) => document.getElementById(id);
-  const MAX_MIB = 10;
+  let maxUploadMiB = null;
   const EXTS = ["txt", "csv", "xlsx", "pdf", "png", "jpg", "jpeg"];
   const SOURCE_LABEL = { text: "Pasted text", txt: "Text file", csv: "CSV", xlsx: "Spreadsheet", pdf: "PDF", image: "Image" };
   const ERROR_TITLES = {
@@ -19,7 +19,7 @@
   };
 
   const state = { view: "input", mode: "text", file: null, analyzing: false, controller: null,
-                  submissionId: null, result: null, configured: true, searchSeq: 0 };
+                  submissionId: null, result: null, configured: false, searchSeq: 0 };
 
   const els = {
     text: $("source-text"), fileInput: $("file-input"), drop: $("drop"), chip: $("file-chip"),
@@ -139,7 +139,8 @@
     if (ext === "xls") return ["unsupported_type", "Legacy .xls files are not supported. Save the workbook as .xlsx and try again."];
     if (!EXTS.includes(ext)) return ["unsupported_type", "Use a TXT, PDF, PNG, JPG, CSV or XLSX file."];
     if (f.size === 0) return ["empty", "The file is empty."];
-    if (f.size > MAX_MIB * 1048576) return ["too_large", `The file is ${fmtSize(f.size)}; the limit is ${MAX_MIB} MiB.`];
+    if (maxUploadMiB === null) return ["validation", "The upload limit is still loading. Please try again shortly."];
+    if (f.size > maxUploadMiB * 1048576) return ["too_large", `The file is ${fmtSize(f.size)}; the limit is ${maxUploadMiB} MiB.`];
     return null;
   }
   async function takeFile(f) {
@@ -304,7 +305,12 @@
   });
 
   fetch("/api/health").then((r) => r.json()).then((h) => {
+    const limit = h.limits && h.limits.max_upload_mib;
+    if (!Number.isFinite(limit) || limit <= 0) throw new Error("Missing upload limit");
+    maxUploadMiB = limit;
+    $("upload-limit").textContent = `Up to ${maxUploadMiB} MiB per file`;
     state.configured = h.configured;
+    els.analyze.disabled = !h.configured;
     if (h.public) {
       const days = h.retention_days || 7;
       $("public-notice").textContent =
